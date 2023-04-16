@@ -202,7 +202,7 @@ pub fn decode_num(encoded: EncodedNum) -> Result<&[u8], PackedNumError> {
     }
 }
 
-pub fn last_encoded_num(buf: &[u8]) -> Result<EncodedNum, PackedNumError> {
+pub fn read_last_encoded_num(buf: &[u8]) -> Result<(EncodedNum, usize), PackedNumError> {
     if buf.len() < 1 {
         return Err(PackedNumError::NoNumberExistsError);
     }
@@ -214,35 +214,35 @@ pub fn last_encoded_num(buf: &[u8]) -> Result<EncodedNum, PackedNumError> {
             if buf.len() < 3 {
                 return Err(PackedNumError::NoNumberExistsError);
             } else {
-                Ok(EncodedNum(&buf[buf.len() - 3..buf.len()]))
+                Ok((EncodedNum(&buf[buf.len() - 3..buf.len()]), 3))
             }
         }
         0xFE => {
             if buf.len() < 4 {
                 return Err(PackedNumError::NoNumberExistsError);
             } else {
-                Ok(EncodedNum(&buf[buf.len() - 4..buf.len()]))
+                Ok((EncodedNum(&buf[buf.len() - 4..buf.len()]), 4))
             }
         }
         0xFD => {
             if buf.len() < 5 {
                 return Err(PackedNumError::NoNumberExistsError);
             } else {
-                Ok(EncodedNum(&buf[buf.len() - 5..buf.len()]))
+                Ok((EncodedNum(&buf[buf.len() - 5..buf.len()]), 5))
             }
         }
         0xFC => {
             if buf.len() < 7 {
                 return Err(PackedNumError::NoNumberExistsError);
             } else {
-                Ok(EncodedNum(&buf[buf.len() - 7..buf.len()]))
+                Ok((EncodedNum(&buf[buf.len() - 7..buf.len()]), 7))
             }
         }
         0xFB => {
             if buf.len() < 9 {
                 return Err(PackedNumError::NoNumberExistsError);
             } else {
-                Ok(EncodedNum(&buf[buf.len() - 9..buf.len()]))
+                Ok((EncodedNum(&buf[buf.len() - 9..buf.len()]), 9))
             }
         }
         0xFA => {
@@ -254,10 +254,10 @@ pub fn last_encoded_num(buf: &[u8]) -> Result<EncodedNum, PackedNumError> {
                 if buf.len() < num_bytes_length + 2 {
                     return Err(PackedNumError::NoNumberExistsError);
                 }
-                Ok(EncodedNum(&buf[buf.len() - num_bytes_length - 2..buf.len()]))
+                Ok((EncodedNum(&buf[buf.len() - num_bytes_length - 2..buf.len()]), num_bytes_length + 2))
             }
         }
-        _ => Ok(EncodedNum(&buf[buf.len() - 1..buf.len()])),
+        _ => Ok((EncodedNum(&buf[buf.len() - 1..buf.len()]), 1)),
     }
 }
 
@@ -371,34 +371,34 @@ mod tests {
         // one byte encoded tests
         //
         let v: Vec<u8> = vec![0x00];
-        assert_eq!(last_encoded_num(&v).unwrap(), EncodedNum(&v));
+        assert_eq!(read_last_encoded_num(&v).unwrap().0, EncodedNum(&v));
 
         let v: Vec<u8> = vec![0xF9];
-        assert_eq!(last_encoded_num(&v).unwrap(), EncodedNum(&v));
+        assert_eq!(read_last_encoded_num(&v).unwrap().0, EncodedNum(&v));
 
         for special_byte in SPECIAL_BYTES {
             let v: Vec<u8> = vec![*special_byte];
-            assert_eq!(last_encoded_num(&v).is_err(), true);
+            assert_eq!(read_last_encoded_num(&v).is_err(), true);
         }
 
         //
         // two byte (0xFF marker) encoded tests
         //
         let v: Vec<u8> = vec![0x20, 0xFF];
-        assert_eq!(last_encoded_num(&v).is_err(), true);
+        assert_eq!(read_last_encoded_num(&v).is_err(), true);
 
         let v: Vec<u8> = vec![0x00, 0x00, 0xFF];
-        assert_eq!(last_encoded_num(&v).unwrap(), EncodedNum(&v));
+        assert_eq!(read_last_encoded_num(&v).unwrap().0, EncodedNum(&v));
 
         let v: Vec<u8> = vec![0xFF, 0xFF, 0xFF];
-        assert_eq!(last_encoded_num(&v).unwrap(), EncodedNum(&v));
+        assert_eq!(read_last_encoded_num(&v).unwrap().0, EncodedNum(&v));
 
         let v: Vec<u8> = vec![0x48, 0xE5, 0xFF];
-        assert_eq!(last_encoded_num(&v).unwrap(), EncodedNum(&v));
+        assert_eq!(read_last_encoded_num(&v).unwrap().0, EncodedNum(&v));
 
         let v_from: Vec<u8> = vec![0x00, 0x00, 0x00, 0xFF];
         let v_res: Vec<u8> = vec![0x00, 0x00, 0xFF];
-        assert_eq!(last_encoded_num(&v_from).unwrap(), EncodedNum(&v_res));
+        assert_eq!(read_last_encoded_num(&v_from).unwrap().0, EncodedNum(&v_res));
 
         //
         // TODO : complete tests
@@ -433,15 +433,16 @@ mod tests {
         let mut offset = 0;
 
         for ix in (0..total_num_count).rev() {
-            let last_encoded = last_encoded_num(&appended_encoded_numbers[..appended_encoded_numbers.len() - offset]);
+            let last_encoded = read_last_encoded_num(&appended_encoded_numbers[..appended_encoded_numbers.len() - offset]);
 
             assert_eq!(last_encoded.is_ok(), true);
 
             let last_encoded = last_encoded.unwrap();
 
-            assert_eq!(last_encoded, EncodedNum(&encoded_numbers[ix]));
+            assert_eq!(last_encoded.0, EncodedNum(&encoded_numbers[ix]));
+            assert_eq!(last_encoded.1, encoded_numbers[ix].len());
 
-            offset = offset + last_encoded.0.len();
+            offset = offset + last_encoded.0 .0.len();
         }
 
         assert_eq!(offset, appended_encoded_numbers.len());
