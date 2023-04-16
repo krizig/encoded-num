@@ -11,7 +11,6 @@ const SPECIAL_BYTES: &[u8] = &[0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA];
 #[derive(Debug, PartialEq, Eq)]
 pub struct EncodedNum<'a>(&'a [u8]);
 
-
 pub fn encode_u64(num: u64) -> Vec<u8> {
     let b = num.to_le_bytes();
     let sig_bytes_num = significant_bytes_num(&b);
