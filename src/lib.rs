@@ -1,8 +1,8 @@
 use thiserror::Error;
 
 #[derive(Error, Debug)]
-pub enum PackedNumError {
-    #[error("No packed number in buffer")]
+pub enum EncodedNumError {
+    #[error("No encoded number in buffer")]
     NoNumberExistsError,
 }
 
@@ -10,6 +10,28 @@ const SPECIAL_BYTES: &[u8] = &[0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA];
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct EncodedNum<'a>(&'a [u8]);
+
+impl TryFrom<EncodedNum<'_>> for u64 {
+    type Error = EncodedNumError;
+
+    fn try_from(num: EncodedNum<'_>) -> Result<Self, Self::Error> {
+        if num.0.len() == 0 {
+            Err(EncodedNumError::NoNumberExistsError)
+        } else if num.0.len() == 1 {
+            Ok(u64::from(num.0[0]))
+        } else if num.0.len() >= 2 && num.0.len() <= 8 {
+            let mut buf = [0u8; 8];
+
+            for ix in 0..num.0.len() {
+                buf[ix] = num.0[ix];
+            }
+
+            Ok(u64::from_le_bytes(buf))
+        } else {
+            Err(EncodedNumError::NoNumberExistsError)
+        }
+    }
+}
 
 pub fn encode_u64(num: u64) -> Vec<u8> {
     let b = num.to_le_bytes();
@@ -37,11 +59,11 @@ pub fn push_encoded_num(num: u64, buf: &mut Vec<u8>) {
     buf.extend(encode_u64(num));
 }
 
-pub fn try_pop_coded_num(buf: &mut Vec<u8>) -> Result<u64, PackedNumError> {
+pub fn try_pop_coded_num(buf: &mut Vec<u8>) -> Result<u64, EncodedNumError> {
     let buf_len = buf.len();
 
     if buf_len < 1 {
-        return Err(PackedNumError::NoNumberExistsError);
+        return Err(EncodedNumError::NoNumberExistsError);
     }
 
     let first_byte = buf[buf_len - 1];
@@ -49,7 +71,7 @@ pub fn try_pop_coded_num(buf: &mut Vec<u8>) -> Result<u64, PackedNumError> {
     match first_byte {
         0xFF => {
             if buf_len < 3 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 buf.pop();
                 Ok(pop_le_bytes_into_u64(buf, 2))
@@ -57,7 +79,7 @@ pub fn try_pop_coded_num(buf: &mut Vec<u8>) -> Result<u64, PackedNumError> {
         }
         0xFE => {
             if buf_len < 4 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 buf.pop();
                 Ok(pop_le_bytes_into_u64(buf, 3))
@@ -65,7 +87,7 @@ pub fn try_pop_coded_num(buf: &mut Vec<u8>) -> Result<u64, PackedNumError> {
         }
         0xFD => {
             if buf_len < 5 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 buf.pop();
                 Ok(pop_le_bytes_into_u64(buf, 4))
@@ -73,7 +95,7 @@ pub fn try_pop_coded_num(buf: &mut Vec<u8>) -> Result<u64, PackedNumError> {
         }
         0xFC => {
             if buf_len < 7 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 buf.pop();
                 Ok(pop_le_bytes_into_u64(buf, 6))
@@ -81,7 +103,7 @@ pub fn try_pop_coded_num(buf: &mut Vec<u8>) -> Result<u64, PackedNumError> {
         }
         0xFB => {
             if buf_len < 9 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 buf.pop();
                 Ok(pop_le_bytes_into_u64(buf, 8))
@@ -89,7 +111,7 @@ pub fn try_pop_coded_num(buf: &mut Vec<u8>) -> Result<u64, PackedNumError> {
         }
         0xFA => {
             // Fix this when we convert to different types
-            return Err(PackedNumError::NoNumberExistsError);
+            return Err(EncodedNumError::NoNumberExistsError);
         }
         byte => Ok(byte.into()),
     }
@@ -114,7 +136,7 @@ fn significant_bytes_num(rep: &[u8]) -> usize {
     return 0;
 }
 
-pub fn encode_num(num: &[u8]) -> Result<Vec<u8>, PackedNumError> {
+pub fn encode_num(num: &[u8]) -> Result<Vec<u8>, EncodedNumError> {
     match num.len() {
         0 => Ok(Vec::new()),
         1 => match num[0] {
@@ -134,7 +156,7 @@ pub fn encode_num(num: &[u8]) -> Result<Vec<u8>, PackedNumError> {
         7 => Ok(vec![0x00, num[0], num[1], num[2], num[3], num[4], num[5], num[6], 0xFB]),
         8 => Ok(vec![num[0], num[1], num[2], num[3], num[4], num[5], num[6], num[7], 0xFB]),
         len => {
-            let len: u8 = len.try_into().map_err(|err| PackedNumError::NoNumberExistsError)?;
+            let len: u8 = len.try_into().map_err(|err| EncodedNumError::NoNumberExistsError)?;
             let mut v = Vec::from(num);
             v.push(len.into());
             v.push(0xFA);
@@ -143,9 +165,9 @@ pub fn encode_num(num: &[u8]) -> Result<Vec<u8>, PackedNumError> {
     }
 }
 
-pub fn decode_num(encoded: EncodedNum) -> Result<&[u8], PackedNumError> {
+pub fn decode_num(encoded: EncodedNum) -> Result<&[u8], EncodedNumError> {
     if encoded.0.len() < 1 {
-        return Err(PackedNumError::NoNumberExistsError);
+        return Err(EncodedNumError::NoNumberExistsError);
     }
 
     let first_byte = encoded.0[encoded.0.len() - 1];
@@ -153,47 +175,47 @@ pub fn decode_num(encoded: EncodedNum) -> Result<&[u8], PackedNumError> {
     match first_byte {
         0xFF => {
             if encoded.0.len() < 3 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok(&encoded.0[encoded.0.len() - 3..encoded.0.len() - 1])
             }
         }
         0xFE => {
             if encoded.0.len() < 4 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok(&encoded.0[encoded.0.len() - 4..encoded.0.len() - 1])
             }
         }
         0xFD => {
             if encoded.0.len() < 5 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok(&encoded.0[encoded.0.len() - 5..encoded.0.len() - 1])
             }
         }
         0xFC => {
             if encoded.0.len() < 7 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok(&encoded.0[encoded.0.len() - 7..encoded.0.len() - 1])
             }
         }
         0xFB => {
             if encoded.0.len() < 9 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok(&encoded.0[encoded.0.len() - 9..encoded.0.len() - 1])
             }
         }
         0xFA => {
             if encoded.0.len() < 2 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 let num_bytes_length = encoded.0[encoded.0.len() - 2];
                 let num_bytes_length = usize::from(num_bytes_length);
                 if encoded.0.len() < num_bytes_length + 2 {
-                    return Err(PackedNumError::NoNumberExistsError);
+                    return Err(EncodedNumError::NoNumberExistsError);
                 }
                 Ok(&encoded.0[encoded.0.len() - num_bytes_length - 2..encoded.0.len() - 2])
             }
@@ -202,9 +224,9 @@ pub fn decode_num(encoded: EncodedNum) -> Result<&[u8], PackedNumError> {
     }
 }
 
-pub fn read_last_encoded_num(buf: &[u8]) -> Result<(EncodedNum, usize), PackedNumError> {
+pub fn read_last_encoded_num(buf: &[u8]) -> Result<(EncodedNum, usize), EncodedNumError> {
     if buf.len() < 1 {
-        return Err(PackedNumError::NoNumberExistsError);
+        return Err(EncodedNumError::NoNumberExistsError);
     }
 
     let first_byte = buf[buf.len() - 1];
@@ -212,47 +234,47 @@ pub fn read_last_encoded_num(buf: &[u8]) -> Result<(EncodedNum, usize), PackedNu
     match first_byte {
         0xFF => {
             if buf.len() < 3 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok((EncodedNum(&buf[buf.len() - 3..buf.len()]), 3))
             }
         }
         0xFE => {
             if buf.len() < 4 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok((EncodedNum(&buf[buf.len() - 4..buf.len()]), 4))
             }
         }
         0xFD => {
             if buf.len() < 5 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok((EncodedNum(&buf[buf.len() - 5..buf.len()]), 5))
             }
         }
         0xFC => {
             if buf.len() < 7 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok((EncodedNum(&buf[buf.len() - 7..buf.len()]), 7))
             }
         }
         0xFB => {
             if buf.len() < 9 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 Ok((EncodedNum(&buf[buf.len() - 9..buf.len()]), 9))
             }
         }
         0xFA => {
             if buf.len() < 2 {
-                return Err(PackedNumError::NoNumberExistsError);
+                return Err(EncodedNumError::NoNumberExistsError);
             } else {
                 let num_bytes_length = buf[buf.len() - 2];
                 let num_bytes_length = usize::from(num_bytes_length);
                 if buf.len() < num_bytes_length + 2 {
-                    return Err(PackedNumError::NoNumberExistsError);
+                    return Err(EncodedNumError::NoNumberExistsError);
                 }
                 Ok((EncodedNum(&buf[buf.len() - num_bytes_length - 2..buf.len()]), num_bytes_length + 2))
             }
