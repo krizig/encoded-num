@@ -104,9 +104,14 @@ impl EncodedBigUInt {
         }
     }
 
+    pub fn bytes_ref(&self) -> &Bytes {
+        &self.0
+    }
+    /*
     pub fn into_le_bytes(&self) -> &[u8] {
         &self.0[..self.0.len() - 1]
     }
+    */
 }
 
 impl From<EncodedBigUInt> for BigUint {
@@ -256,7 +261,6 @@ fn significant_le_bytes_num(rep: &[u8]) -> usize {
 mod tests {
     use super::*;
     use rand::prelude::*;
-
 
     // TODO: tests need to be made much better
 
