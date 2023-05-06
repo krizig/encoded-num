@@ -234,6 +234,26 @@ impl From<u128> for EncodedBigUInt {
     }
 }
 
+impl TryFrom<EncodedBigUInt> for usize {
+    type Error = EncodedNumError;
+
+    fn try_from(num: EncodedBigUInt) -> Result<Self, Self::Error> {
+        if num.0.len() == 1 {
+            Ok(usize::from(num.0[0]))
+        } else if num.0.len() >= 3 && num.0.len() <= 9 {
+            let mut buf = [0u8; 8];
+
+            for ix in 0..num.0.len() - 1 {
+                buf[ix] = num.0[ix];
+            }
+
+            Ok(usize::from_le_bytes(buf))
+        } else {
+            Err(EncodedNumError::NoNumberExistsError)
+        }
+    }
+}
+
 impl TryFrom<EncodedBigUInt> for u64 {
     type Error = EncodedNumError;
 
@@ -272,6 +292,10 @@ impl TryFrom<EncodedBigUInt> for u128 {
                     Ok(u128::from_le_bytes(buf))
                 }
                 0xFA => {
+                    if num.0.len() - 2 > 16 {
+                        return Err(EncodedNumError::NoNumberExistsError);
+                    }
+
                     let mut buf = [0u8; 16];
 
                     for ix in 0..num.0.len() - 2 {
