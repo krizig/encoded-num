@@ -291,6 +291,31 @@ impl From<EncodedBigUInt> for BigUint {
     }
 }
 
+
+impl From<usize> for EncodedBigUInt {
+    fn from(num: usize) -> Self {
+        let b = num.to_le_bytes();
+        let sig_bytes_num = significant_le_bytes_num(&b);
+
+        match sig_bytes_num {
+            0 => EncodedBigUInt(Bytes::from(vec![0])),
+            1 => {
+                if SPECIAL_BYTES.contains(&b[0]) {
+                    EncodedBigUInt(Bytes::from(vec![b[0], 0x00, 0xFF]))
+                } else {
+                    EncodedBigUInt(Bytes::from(vec![b[0]]))
+                }
+            }
+            2 => EncodedBigUInt(Bytes::from(vec![b[0], b[1], 0xFF])),
+            3 => EncodedBigUInt(Bytes::from(vec![b[0], b[1], b[2], 0xFE])),
+            4 => EncodedBigUInt(Bytes::from(vec![b[0], b[1], b[2], b[3], 0xFD])),
+            5 | 6 => EncodedBigUInt(Bytes::from(vec![b[0], b[1], b[2], b[3], b[4], b[5], 0xFC])),
+            7 | 8 => EncodedBigUInt(Bytes::from(vec![b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 0xFB])),
+            _ => panic!("significant bytes can't be more than eight: is {} for {}", sig_bytes_num, num),
+        }
+    }
+}
+
 impl From<u64> for EncodedBigUInt {
     fn from(num: u64) -> Self {
         let b = num.to_le_bytes();
