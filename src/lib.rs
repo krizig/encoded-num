@@ -1,3 +1,5 @@
+use std::borrow::BorrowMut;
+
 use bytes::{Bytes, BytesMut};
 use num_bigint::BigUint;
 use thiserror::Error;
@@ -14,7 +16,127 @@ const SPECIAL_BYTES: &[u8] = &[0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA];
 pub struct EncodedBigUInt(Bytes);
 
 impl EncodedBigUInt {
+    fn last_number_byte_length<B: AsRef<[u8]>>(buf: B) -> Result<usize, EncodedNumError> {
+        let buf = buf.as_ref();
+
+        if buf.len() < 1 {
+            return Err(EncodedNumError::NoNumberExistsError);
+        }
+
+        let first_byte = buf[buf.len() - 1];
+
+        match first_byte {
+            0xFF => {
+                // Two bytes long
+                if buf.len() < 3 {
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    let num_bytes = &buf[buf.len() - 3..buf.len() - 1];
+                    let sig_num = significant_le_bytes_num(num_bytes);
+                    if sig_num == 1 && !Self::is_special_byte(num_bytes[0]) {
+                        Err(EncodedNumError::NoNumberExistsError)
+                    } else {
+                        Ok(3)
+                    }
+                }
+            }
+            0xFE => {
+                // Three bytes long
+                if buf.len() < 4 {
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    let num_bytes = &buf[buf.len() - 4..buf.len() - 1];
+                    let sig_num = significant_le_bytes_num(num_bytes);
+                    if sig_num != 3 {
+                        Err(EncodedNumError::NoNumberExistsError)
+                    } else {
+                        Ok(4)
+                    }
+                }
+            }
+            0xFD => {
+                // Four bytes long
+                if buf.len() < 5 {
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    let num_bytes = &buf[buf.len() - 5..buf.len() - 1];
+                    let sig_num = significant_le_bytes_num(num_bytes);
+                    if sig_num != 4 {
+                        Err(EncodedNumError::NoNumberExistsError)
+                    } else {
+                        Ok(5)
+                    }
+                }
+            }
+            0xFC => {
+                // six bytes long
+                if buf.len() < 7 {
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    let num_bytes = &buf[buf.len() - 7..buf.len() - 1];
+                    let sig_num = significant_le_bytes_num(num_bytes);
+                    if sig_num < 5 {
+                        Err(EncodedNumError::NoNumberExistsError)
+                    } else {
+                        Ok(7)
+                    }
+                }
+            }
+            0xFB => {
+                // eight bytes long
+                if buf.len() < 9 {
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    let num_bytes = &buf[buf.len() - 9..buf.len() - 1];
+                    let sig_num = significant_le_bytes_num(num_bytes);
+                    if sig_num < 7 {
+                        Err(EncodedNumError::NoNumberExistsError)
+                    } else {
+                        Ok(9)
+                    }
+                }
+            }
+            0xFA => {
+                // x bytes long
+                if buf.len() < 2 {
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    let num_bytes_length = buf[buf.len() - 2];
+                    let num_bytes_length = usize::from(num_bytes_length);
+                    if buf.len() < num_bytes_length + 2 || num_bytes_length < 9 {
+                        Err(EncodedNumError::NoNumberExistsError)
+                    } else {
+                        let num_bytes = &buf[buf.len() - num_bytes_length - 2..buf.len() - 2];
+                        if significant_le_bytes_num(&num_bytes) != num_bytes_length {
+                            Err(EncodedNumError::NoNumberExistsError)
+                        } else {
+                            Ok(num_bytes_length + 2)
+                        }
+                    }
+                }
+            }
+            _ => Ok(1),
+        }
+    }
+
     pub fn try_pop_from_buf_end(buf: &mut Vec<u8>) -> Result<Self, EncodedNumError> {
+        let num_len = Self::last_number_byte_length(&buf)?;
+        let bytes = Bytes::from(buf.split_off(buf.len() - num_len));
+        Ok(Self(bytes))
+    }
+
+    pub fn try_read_from_buf_end(buf: &Bytes) -> Result<(Self, usize), EncodedNumError> {
+        let num_len = Self::last_number_byte_length(&buf)?;
+        let bytes = buf.slice(buf.len() - num_len..buf.len());
+        Ok((Self(bytes), num_len))
+    }
+    
+
+
+    /*
+        let b = BytesMut::from(&buf[..]);
+        let a = Self::foo(buf);
+
         if buf.len() < 1 {
             return Err(EncodedNumError::NoNumberExistsError);
         }
@@ -122,12 +244,18 @@ impl EncodedBigUInt {
             }
             _ => Ok(Self(Bytes::from(buf.split_off(buf.len() - 1)))),
         }
-    }
+        */
+    
 
+/*
     pub fn try_read_from_buf_end(buf: &Bytes) -> Result<(Self, usize), EncodedNumError> {
         if buf.len() < 1 {
             return Err(EncodedNumError::NoNumberExistsError);
         }
+
+        let a = Self::foo(buf);
+
+        let a = buf.as_ref();
 
         let first_byte = buf[buf.len() - 1];
 
@@ -226,6 +354,7 @@ impl EncodedBigUInt {
             _ => Ok((Self(buf.slice(buf.len() - 1..buf.len())), 1)),
         }
     }
+    */
 
     pub fn try_from_le_bytes<B: AsRef<[u8]>>(bytes: B) -> Result<Self, EncodedNumError> {
         let bytes = bytes.as_ref();
@@ -290,7 +419,6 @@ impl From<EncodedBigUInt> for BigUint {
         }
     }
 }
-
 
 impl From<usize> for EncodedBigUInt {
     fn from(num: usize) -> Self {
