@@ -1,6 +1,4 @@
-use std::borrow::BorrowMut;
-
-use bytes::{Bytes, BytesMut};
+use bytes::Bytes;
 use num_bigint::BigUint;
 use thiserror::Error;
 
@@ -130,124 +128,121 @@ impl EncodedBigUInt {
         let bytes = buf.slice(buf.len() - num_len..buf.len());
         Ok((Self(bytes), num_len))
     }
-    
-
 
     /*
-        let b = BytesMut::from(&buf[..]);
-        let a = Self::foo(buf);
+    let b = BytesMut::from(&buf[..]);
+    let a = Self::foo(buf);
 
-        if buf.len() < 1 {
-            return Err(EncodedNumError::NoNumberExistsError);
+    if buf.len() < 1 {
+        return Err(EncodedNumError::NoNumberExistsError);
+    }
+
+    let first_byte = buf[buf.len() - 1];
+
+    match first_byte {
+        0xFF => {
+            // Two bytes long
+            if buf.len() < 3 {
+                Err(EncodedNumError::NoNumberExistsError)
+            } else {
+                let bytes = Bytes::from(buf.split_off(buf.len() - 3));
+                let num_bytes = bytes.slice(0..bytes.len() - 1);
+                let sig_num = significant_le_bytes_num(&num_bytes);
+                if sig_num == 1 && !Self::is_special_byte(num_bytes[0]) {
+                    buf.extend(bytes);
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    Ok(Self(bytes))
+                }
+            }
         }
-
-        let first_byte = buf[buf.len() - 1];
-
-        match first_byte {
-            0xFF => {
-                // Two bytes long
-                if buf.len() < 3 {
+        0xFE => {
+            // Three bytes long
+            if buf.len() < 4 {
+                Err(EncodedNumError::NoNumberExistsError)
+            } else {
+                let bytes = Bytes::from(buf.split_off(buf.len() - 4));
+                let num_bytes = bytes.slice(0..bytes.len() - 1);
+                if significant_le_bytes_num(&num_bytes) < 3 {
+                    buf.extend(bytes);
                     Err(EncodedNumError::NoNumberExistsError)
                 } else {
-                    let bytes = Bytes::from(buf.split_off(buf.len() - 3));
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    let sig_num = significant_le_bytes_num(&num_bytes);
-                    if sig_num == 1 && !Self::is_special_byte(num_bytes[0]) {
-                        buf.extend(bytes);
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok(Self(bytes))
-                    }
+                    Ok(Self(bytes))
                 }
             }
-            0xFE => {
-                // Three bytes long
-                if buf.len() < 4 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = Bytes::from(buf.split_off(buf.len() - 4));
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    if significant_le_bytes_num(&num_bytes) < 3 {
-                        buf.extend(bytes);
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok(Self(bytes))
-                    }
-                }
-            }
-            0xFD => {
-                // Four bytes long
-                if buf.len() < 5 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = Bytes::from(buf.split_off(buf.len() - 5));
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    if significant_le_bytes_num(&num_bytes) < 4 {
-                        buf.extend(bytes);
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok(Self(bytes))
-                    }
-                }
-            }
-            0xFC => {
-                // six bytes long
-                if buf.len() < 7 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = Bytes::from(buf.split_off(buf.len() - 7));
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    if significant_le_bytes_num(&num_bytes) < 5 {
-                        buf.extend(bytes);
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok(Self(bytes))
-                    }
-                }
-            }
-            0xFB => {
-                // eight bytes long
-                if buf.len() < 9 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = Bytes::from(buf.split_off(buf.len() - 9));
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    if significant_le_bytes_num(&num_bytes) < 7 {
-                        buf.extend(bytes);
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok(Self(bytes))
-                    }
-                }
-            }
-            0xFA => {
-                // x bytes long
-                if buf.len() < 2 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let num_bytes_length = buf[buf.len() - 2];
-                    let num_bytes_length = usize::from(num_bytes_length);
-                    if buf.len() < num_bytes_length + 2 || num_bytes_length < 9 {
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        let bytes = Bytes::from(buf.split_off(buf.len() - num_bytes_length - 2));
-                        //let bytes = buf.slice(buf.len() - num_bytes_length - 2..);
-                        let num_bytes = bytes.slice(..bytes.len() - 2);
-                        if significant_le_bytes_num(&num_bytes) != num_bytes_length {
-                            buf.extend(bytes);
-                            Err(EncodedNumError::NoNumberExistsError)
-                        } else {
-                            Ok(Self(bytes))
-                        }
-                    }
-                }
-            }
-            _ => Ok(Self(Bytes::from(buf.split_off(buf.len() - 1)))),
         }
-        */
-    
+        0xFD => {
+            // Four bytes long
+            if buf.len() < 5 {
+                Err(EncodedNumError::NoNumberExistsError)
+            } else {
+                let bytes = Bytes::from(buf.split_off(buf.len() - 5));
+                let num_bytes = bytes.slice(0..bytes.len() - 1);
+                if significant_le_bytes_num(&num_bytes) < 4 {
+                    buf.extend(bytes);
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    Ok(Self(bytes))
+                }
+            }
+        }
+        0xFC => {
+            // six bytes long
+            if buf.len() < 7 {
+                Err(EncodedNumError::NoNumberExistsError)
+            } else {
+                let bytes = Bytes::from(buf.split_off(buf.len() - 7));
+                let num_bytes = bytes.slice(0..bytes.len() - 1);
+                if significant_le_bytes_num(&num_bytes) < 5 {
+                    buf.extend(bytes);
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    Ok(Self(bytes))
+                }
+            }
+        }
+        0xFB => {
+            // eight bytes long
+            if buf.len() < 9 {
+                Err(EncodedNumError::NoNumberExistsError)
+            } else {
+                let bytes = Bytes::from(buf.split_off(buf.len() - 9));
+                let num_bytes = bytes.slice(0..bytes.len() - 1);
+                if significant_le_bytes_num(&num_bytes) < 7 {
+                    buf.extend(bytes);
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    Ok(Self(bytes))
+                }
+            }
+        }
+        0xFA => {
+            // x bytes long
+            if buf.len() < 2 {
+                Err(EncodedNumError::NoNumberExistsError)
+            } else {
+                let num_bytes_length = buf[buf.len() - 2];
+                let num_bytes_length = usize::from(num_bytes_length);
+                if buf.len() < num_bytes_length + 2 || num_bytes_length < 9 {
+                    Err(EncodedNumError::NoNumberExistsError)
+                } else {
+                    let bytes = Bytes::from(buf.split_off(buf.len() - num_bytes_length - 2));
+                    //let bytes = buf.slice(buf.len() - num_bytes_length - 2..);
+                    let num_bytes = bytes.slice(..bytes.len() - 2);
+                    if significant_le_bytes_num(&num_bytes) != num_bytes_length {
+                        buf.extend(bytes);
+                        Err(EncodedNumError::NoNumberExistsError)
+                    } else {
+                        Ok(Self(bytes))
+                    }
+                }
+            }
+        }
+        _ => Ok(Self(Bytes::from(buf.split_off(buf.len() - 1)))),
+    }
+    */
 
-/*
+    /*
     pub fn try_read_from_buf_end(buf: &Bytes) -> Result<(Self, usize), EncodedNumError> {
         if buf.len() < 1 {
             return Err(EncodedNumError::NoNumberExistsError);
