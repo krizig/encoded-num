@@ -14,6 +14,14 @@ const SPECIAL_BYTES: &[u8] = &[0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA];
 pub struct EncodedBigUInt(Bytes);
 
 impl EncodedBigUInt {
+    pub fn zero() -> Self {
+        Self::from(0usize)
+    }
+
+    pub fn one() -> Self {
+        Self::from(1usize)
+    }
+
     fn last_number_byte_length<B: AsRef<[u8]>>(buf: B) -> Result<usize, EncodedNumError> {
         let buf = buf.as_ref();
 
