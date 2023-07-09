@@ -500,6 +500,28 @@ impl From<u128> for EncodedBigUInt {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+impl TryFrom<EncodedBigUInt> for usize {
+    type Error = EncodedNumError;
+
+    fn try_from(num: EncodedBigUInt) -> Result<Self, Self::Error> {
+        if num.0.len() == 1 {
+            Ok(usize::from(num.0[0]))
+        } else if num.0.len() >= 3 && num.0.len() <= 4 {
+            let mut buf = [0u8; 4];
+
+            for ix in 0..num.0.len() - 1 {
+                buf[ix] = num.0[ix];
+            }
+
+            Ok(usize::from_le_bytes(buf))
+        } else {
+            Err(EncodedNumError::NoNumberExistsError)
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
 impl TryFrom<EncodedBigUInt> for usize {
     type Error = EncodedNumError;
 
