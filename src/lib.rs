@@ -535,13 +535,13 @@ impl TryFrom<EncodedBigUInt> for usize {
     type Error = EncodedNumError;
 
     fn try_from(num: EncodedBigUInt) -> Result<Self, Self::Error> {
-        if num.0.len() == 1 {
-            Ok(usize::from(num.0[0]))
-        } else if num.0.len() >= 3 && num.0.len() <= 4 {
+        if num.bytes.len() == 1 {
+            Ok(usize::from(num.bytes[0]))
+        } else if num.bytes.len() >= 3 && num.bytes.len() <= 4 {
             let mut buf = [0u8; 4];
 
-            for ix in 0..num.0.len() - 1 {
-                buf[ix] = num.0[ix];
+            for ix in 0..num.bytes.len() - 1 {
+                buf[ix] = num.bytes[ix];
             }
 
             Ok(usize::from_le_bytes(buf))
