@@ -1,9 +1,10 @@
 use bytes::Bytes;
 use rkyv::{
-    ser::{ScratchSpace, Serializer},
+    rancor::Fallible,
+    ser::{Allocator, Writer},
     vec::{ArchivedVec, VecResolver},
     with::{ArchiveWith, DeserializeWith, SerializeWith},
-    Archived, Fallible,
+    Archived, Place,
 };
 
 pub struct WithBytes;
@@ -17,13 +18,16 @@ impl ArchiveWith<Bytes> for WithBytes {
     type Archived = ArchivedVec<u8>;
     type Resolver = WithBytesResolver;
 
-    unsafe fn resolve_with(_: &Bytes, pos: usize, resolver: Self::Resolver, out: *mut Self::Archived) {
-        ArchivedVec::resolve_from_len(resolver.len, pos, resolver.inner, out);
+    fn resolve_with(_: &Bytes, resolver: Self::Resolver, out: Place<Self::Archived>) {
+        ArchivedVec::resolve_from_len(resolver.len, resolver.inner, out);
     }
 }
 
-impl<S: ScratchSpace + Fallible + Serializer + Sized> SerializeWith<Bytes, WithBytesSerializer<S>> for WithBytes {
-    fn serialize_with(field: &Bytes, serializer: &mut WithBytesSerializer<S>) -> Result<Self::Resolver, BytesSerializerError<<S as Fallible>::Error>> {
+impl<S> SerializeWith<Bytes, S> for WithBytes
+where
+    S: Fallible + Allocator + Writer + ?Sized,
+{
+    fn serialize_with(field: &Bytes, serializer: &mut S) -> Result<Self::Resolver, S::Error> {
         let result: Vec<u8> = field.to_vec();
 
         Ok(WithBytesResolver {
@@ -33,14 +37,18 @@ impl<S: ScratchSpace + Fallible + Serializer + Sized> SerializeWith<Bytes, WithB
     }
 }
 
-impl DeserializeWith<Archived<Vec<u8>>, Bytes, WithBytesDeserializer> for WithBytes {
-    fn deserialize_with(field: &Archived<Vec<u8>>, _deserializer: &mut WithBytesDeserializer) -> Result<Bytes, WithBytesDeserializerError> {
+impl<D> DeserializeWith<Archived<Vec<u8>>, Bytes, D> for WithBytes
+where
+    D: Fallible + ?Sized,
+{
+    fn deserialize_with(field: &Archived<Vec<u8>>, _deserializer: &mut D) -> Result<Bytes, D::Error> {
         let result: Bytes = Bytes::from(field.to_vec());
 
         Ok(result)
     }
 }
 
+/*
 //
 // The serializer has been implemented solely so that we can use our own error type
 //
@@ -59,7 +67,7 @@ impl<S: Fallible> Fallible for WithBytesSerializer<S> {
 }
 
 // Our Serializer impl just forwards everything down to the inner serializer.
-impl<S: Serializer> Serializer for WithBytesSerializer<S> {
+impl<S> Serializer for WithBytesSerializer<S> {
     #[inline]
     fn pos(&self) -> usize {
         self.inner.pos()
@@ -123,15 +131,16 @@ pub enum WithBytesDeserializerError {
     ComponentLengthError,
 }
 
+*/
+
+
 #[cfg(test)]
 mod tests {
     use rkyv::{
-        ser::{serializers::AllocSerializer, Serializer},
         Deserialize,
     };
 
     use crate::{
-        rkyv_ext::{WithBytesDeserializer, WithBytesSerializer},
         EncodedBigUInt,
     };
 
@@ -195,3 +204,4 @@ mod tests {
         assert_eq!(num, deserialized);
     }
 }
+

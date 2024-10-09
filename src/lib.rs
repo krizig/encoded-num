@@ -15,7 +15,7 @@ const SPECIAL_BYTES: &[u8] = &[0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA];
 
 #[derive(Debug, PartialEq, Eq, Clone, rkyv::Archive, rkyv::Deserialize, rkyv::Serialize)]
 pub struct EncodedBigUInt {
-    #[with(WithBytes)]
+    #[rkyv(with = WithBytes)]
     bytes: Bytes,
 }
 
