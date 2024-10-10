@@ -3,7 +3,7 @@ use num_bigint::BigUint;
 use rkyv_ext::WithBytes;
 use thiserror::Error;
 
-mod rkyv_ext;
+pub mod rkyv_ext;
 
 #[derive(Error, Debug)]
 pub enum EncodedNumError {
