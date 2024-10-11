@@ -19,13 +19,29 @@ pub struct EncodedBigUInt {
     bytes: Bytes,
 }
 
+impl num::One for EncodedBigUInt {
+    fn one() -> Self {
+        Self::from(1usize)
+    }
+}
+
+impl std::ops::Mul<EncodedBigUInt> for EncodedBigUInt {
+    type Output = EncodedBigUInt;
+
+    fn mul(self, rhs: EncodedBigUInt) -> Self::Output {
+        todo!()
+    }
+}
+
+impl std::ops::AddAssign for EncodedBigUInt {
+    fn add_assign(&mut self, rhs: Self) {
+        todo!()
+    }
+}
+
 impl EncodedBigUInt {
     pub fn zero() -> Self {
         Self::from(0usize)
-    }
-
-    pub fn one() -> Self {
-        Self::from(1usize)
     }
 
     fn last_number_byte_length<B: AsRef<[u8]>>(buf: B) -> Result<usize, EncodedNumError> {
