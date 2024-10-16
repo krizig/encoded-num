@@ -21,6 +21,12 @@ impl num::One for EncodedBigUInt {
     }
 }
 
+impl AsRef<[u8]> for EncodedBigUInt {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 impl std::ops::Mul<EncodedBigUInt> for EncodedBigUInt {
     type Output = EncodedBigUInt;
 
