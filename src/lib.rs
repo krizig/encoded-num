@@ -1,9 +1,7 @@
-use bytes::Bytes;
 use num_bigint::BigUint;
-use rkyv_ext::WithBytes;
 use thiserror::Error;
 
-pub mod rkyv_ext;
+// pub mod rkyv_ext;
 
 #[derive(Error, Debug)]
 pub enum EncodedNumError {
@@ -14,10 +12,8 @@ pub enum EncodedNumError {
 const SPECIAL_BYTES: &[u8] = &[0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA];
 
 #[derive(Debug, PartialEq, Eq, Clone, rkyv::Archive, rkyv::Deserialize, rkyv::Serialize)]
-pub struct EncodedBigUInt {
-    #[rkyv(with = WithBytes)]
-    bytes: Bytes,
-}
+#[rkyv(compare(PartialEq))]
+pub struct EncodedBigUInt(Vec<u8>);
 
 impl num::One for EncodedBigUInt {
     fn one() -> Self {
@@ -149,283 +145,49 @@ impl EncodedBigUInt {
 
     pub fn try_pop_from_buf_end(buf: &mut Vec<u8>) -> Result<Self, EncodedNumError> {
         let num_len = Self::last_number_byte_length(&buf)?;
-        let bytes = Bytes::from(buf.split_off(buf.len() - num_len));
-        Ok(Self { bytes })
+        let bytes = buf.split_off(buf.len() - num_len);
+        Ok(Self(bytes))
     }
 
-    pub fn try_read_from_buf_end(buf: &Bytes) -> Result<(Self, usize), EncodedNumError> {
+    pub fn try_read_from_buf_end(buf: &[u8]) -> Result<(Self, usize), EncodedNumError> {
         let num_len = Self::last_number_byte_length(&buf)?;
-        let bytes = buf.slice(buf.len() - num_len..buf.len());
-        Ok((Self { bytes }, num_len))
+        let bytes: Vec<u8> = Vec::from(&buf[(buf.len() - num_len)..]);
+        Ok((Self(bytes), num_len))
     }
-
-    /*
-    let b = BytesMut::from(&buf[..]);
-    let a = Self::foo(buf);
-
-    if buf.len() < 1 {
-        return Err(EncodedNumError::NoNumberExistsError);
-    }
-
-    let first_byte = buf[buf.len() - 1];
-
-    match first_byte {
-        0xFF => {
-            // Two bytes long
-            if buf.len() < 3 {
-                Err(EncodedNumError::NoNumberExistsError)
-            } else {
-                let bytes = Bytes::from(buf.split_off(buf.len() - 3));
-                let num_bytes = bytes.slice(0..bytes.len() - 1);
-                let sig_num = significant_le_bytes_num(&num_bytes);
-                if sig_num == 1 && !Self::is_special_byte(num_bytes[0]) {
-                    buf.extend(bytes);
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    Ok(Self(bytes))
-                }
-            }
-        }
-        0xFE => {
-            // Three bytes long
-            if buf.len() < 4 {
-                Err(EncodedNumError::NoNumberExistsError)
-            } else {
-                let bytes = Bytes::from(buf.split_off(buf.len() - 4));
-                let num_bytes = bytes.slice(0..bytes.len() - 1);
-                if significant_le_bytes_num(&num_bytes) < 3 {
-                    buf.extend(bytes);
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    Ok(Self(bytes))
-                }
-            }
-        }
-        0xFD => {
-            // Four bytes long
-            if buf.len() < 5 {
-                Err(EncodedNumError::NoNumberExistsError)
-            } else {
-                let bytes = Bytes::from(buf.split_off(buf.len() - 5));
-                let num_bytes = bytes.slice(0..bytes.len() - 1);
-                if significant_le_bytes_num(&num_bytes) < 4 {
-                    buf.extend(bytes);
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    Ok(Self(bytes))
-                }
-            }
-        }
-        0xFC => {
-            // six bytes long
-            if buf.len() < 7 {
-                Err(EncodedNumError::NoNumberExistsError)
-            } else {
-                let bytes = Bytes::from(buf.split_off(buf.len() - 7));
-                let num_bytes = bytes.slice(0..bytes.len() - 1);
-                if significant_le_bytes_num(&num_bytes) < 5 {
-                    buf.extend(bytes);
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    Ok(Self(bytes))
-                }
-            }
-        }
-        0xFB => {
-            // eight bytes long
-            if buf.len() < 9 {
-                Err(EncodedNumError::NoNumberExistsError)
-            } else {
-                let bytes = Bytes::from(buf.split_off(buf.len() - 9));
-                let num_bytes = bytes.slice(0..bytes.len() - 1);
-                if significant_le_bytes_num(&num_bytes) < 7 {
-                    buf.extend(bytes);
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    Ok(Self(bytes))
-                }
-            }
-        }
-        0xFA => {
-            // x bytes long
-            if buf.len() < 2 {
-                Err(EncodedNumError::NoNumberExistsError)
-            } else {
-                let num_bytes_length = buf[buf.len() - 2];
-                let num_bytes_length = usize::from(num_bytes_length);
-                if buf.len() < num_bytes_length + 2 || num_bytes_length < 9 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = Bytes::from(buf.split_off(buf.len() - num_bytes_length - 2));
-                    //let bytes = buf.slice(buf.len() - num_bytes_length - 2..);
-                    let num_bytes = bytes.slice(..bytes.len() - 2);
-                    if significant_le_bytes_num(&num_bytes) != num_bytes_length {
-                        buf.extend(bytes);
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok(Self(bytes))
-                    }
-                }
-            }
-        }
-        _ => Ok(Self(Bytes::from(buf.split_off(buf.len() - 1)))),
-    }
-    */
-
-    /*
-    pub fn try_read_from_buf_end(buf: &Bytes) -> Result<(Self, usize), EncodedNumError> {
-        if buf.len() < 1 {
-            return Err(EncodedNumError::NoNumberExistsError);
-        }
-
-        let a = Self::foo(buf);
-
-        let a = buf.as_ref();
-
-        let first_byte = buf[buf.len() - 1];
-
-        match first_byte {
-            0xFF => {
-                // Two bytes long
-                if buf.len() < 3 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = buf.slice(buf.len() - 3..buf.len());
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    let sig_num = significant_le_bytes_num(&num_bytes);
-                    if sig_num == 1 && !Self::is_special_byte(num_bytes[0]) {
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok((Self(bytes), 3))
-                    }
-                }
-            }
-            0xFE => {
-                // Three bytes long
-                if buf.len() < 4 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = buf.slice(buf.len() - 4..buf.len());
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    if significant_le_bytes_num(&num_bytes) < 3 {
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok((Self(bytes), 4))
-                    }
-                }
-            }
-            0xFD => {
-                // Four bytes long
-                if buf.len() < 5 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = buf.slice(buf.len() - 5..buf.len());
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    if significant_le_bytes_num(&num_bytes) < 4 {
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok((Self(bytes), 5))
-                    }
-                }
-            }
-            0xFC => {
-                // six bytes long
-                if buf.len() < 7 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = buf.slice(buf.len() - 7..buf.len());
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    if significant_le_bytes_num(&num_bytes) < 5 {
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok((Self(bytes), 7))
-                    }
-                }
-            }
-            0xFB => {
-                // eight bytes long
-                if buf.len() < 9 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let bytes = buf.slice(buf.len() - 9..buf.len());
-                    let num_bytes = bytes.slice(0..bytes.len() - 1);
-                    if significant_le_bytes_num(&num_bytes) < 7 {
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        Ok((Self(bytes), 9))
-                    }
-                }
-            }
-            0xFA => {
-                // x bytes long
-                if buf.len() < 2 {
-                    Err(EncodedNumError::NoNumberExistsError)
-                } else {
-                    let num_bytes_length = buf[buf.len() - 2];
-                    let num_bytes_length = usize::from(num_bytes_length);
-                    if buf.len() < num_bytes_length + 2 || num_bytes_length < 9 {
-                        Err(EncodedNumError::NoNumberExistsError)
-                    } else {
-                        let bytes = buf.slice(buf.len() - num_bytes_length - 2..);
-                        let num_bytes = bytes.slice(..bytes.len() - 2);
-                        if significant_le_bytes_num(&num_bytes) != num_bytes_length {
-                            Err(EncodedNumError::NoNumberExistsError)
-                        } else {
-                            Ok((Self(bytes), num_bytes_length + 2))
-                        }
-                    }
-                }
-            }
-            _ => Ok((Self(buf.slice(buf.len() - 1..buf.len())), 1)),
-        }
-    }
-    */
 
     pub fn try_from_le_bytes<B: AsRef<[u8]>>(bytes: B) -> Result<Self, EncodedNumError> {
         let bytes = bytes.as_ref();
         let sig_len = significant_le_bytes_num(bytes);
         match sig_len {
-            0 => Ok(Self { bytes: Bytes::from(vec![0x00]) }),
+            0 => Ok(Self(vec![0x00])),
             1 => match bytes[0] {
-                0xFF => Ok(Self { bytes: Bytes::from(vec![bytes[0], 0x00, 0xFF]) }),
-                0xFE => Ok(Self { bytes: Bytes::from(vec![bytes[0], 0x00, 0xFF]) }),
-                0xFD => Ok(Self { bytes: Bytes::from(vec![bytes[0], 0x00, 0xFF]) }),
-                0xFC => Ok(Self { bytes: Bytes::from(vec![bytes[0], 0x00, 0xFF]) }),
-                0xFB => Ok(Self { bytes: Bytes::from(vec![bytes[0], 0x00, 0xFF]) }),
-                0xFA => Ok(Self { bytes: Bytes::from(vec![bytes[0], 0x00, 0xFF]) }),
-                _ => Ok(Self { bytes: Bytes::from(vec![bytes[0]]) }),
+                0xFF => Ok(Self(vec![bytes[0], 0x00, 0xFF])),
+                0xFE => Ok(Self(vec![bytes[0], 0x00, 0xFF])),
+                0xFD => Ok(Self(vec![bytes[0], 0x00, 0xFF])),
+                0xFC => Ok(Self(vec![bytes[0], 0x00, 0xFF])),
+                0xFB => Ok(Self(vec![bytes[0], 0x00, 0xFF])),
+                0xFA => Ok(Self(vec![bytes[0], 0x00, 0xFF])),
+                _ => Ok(Self(vec![bytes[0]])),
             },
-            2 => Ok(Self { bytes: Bytes::from(vec![bytes[0], bytes[1], 0xFF]) }),
-            3 => Ok(Self {
-                bytes: Bytes::from(vec![bytes[0], bytes[1], bytes[2], 0xFE]),
-            }),
-            4 => Ok(Self {
-                bytes: Bytes::from(vec![bytes[0], bytes[1], bytes[2], bytes[3], 0xFD]),
-            }),
-            5 => Ok(Self {
-                bytes: Bytes::from(vec![bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], 0x00, 0xFC]),
-            }),
-            6 => Ok(Self {
-                bytes: Bytes::from(vec![bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], 0xFC]),
-            }),
-            7 => Ok(Self {
-                bytes: Bytes::from(vec![bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], 0x00, 0xFB]),
-            }),
-            8 => Ok(Self {
-                bytes: Bytes::from(vec![bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], 0xFB]),
-            }),
+            2 => Ok(Self(vec![bytes[0], bytes[1], 0xFF])),
+            3 => Ok(Self(vec![bytes[0], bytes[1], bytes[2], 0xFE])),
+            4 => Ok(Self(vec![bytes[0], bytes[1], bytes[2], bytes[3], 0xFD])),
+            5 => Ok(Self(vec![bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], 0x00, 0xFC])),
+            6 => Ok(Self(vec![bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], 0xFC])),
+            7 => Ok(Self(vec![bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], 0x00, 0xFB])),
+            8 => Ok(Self(vec![bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], 0xFB])),
             len => {
                 let len: u8 = len.try_into().map_err(|err| EncodedNumError::NoNumberExistsError)?;
                 let mut v = Vec::from(bytes);
                 v.push(len.into());
                 v.push(0xFA);
-                Ok(Self { bytes: Bytes::from(v) })
+                Ok(Self(v))
             }
         }
     }
 
-    pub fn bytes_ref(&self) -> &Bytes {
-        &self.bytes
+    pub fn bytes_ref(&self) -> &[u8] {
+        &self.0
     }
     /*
     pub fn into_le_bytes(&self) -> &[u8] {
@@ -439,20 +201,20 @@ impl EncodedBigUInt {
 
 impl From<EncodedBigUInt> for BigUint {
     fn from(encoded: EncodedBigUInt) -> Self {
-        let first_byte = encoded.bytes[encoded.bytes.len() - 1];
+        let first_byte = encoded.0[encoded.0.len() - 1];
 
         match first_byte {
-            0xFF => BigUint::from_bytes_le(&&encoded.bytes[&encoded.bytes.len() - 3..&encoded.bytes.len() - 1]),
-            0xFE => BigUint::from_bytes_le(&encoded.bytes[encoded.bytes.len() - 4..encoded.bytes.len() - 1]),
-            0xFD => BigUint::from_bytes_le(&encoded.bytes[encoded.bytes.len() - 5..encoded.bytes.len() - 1]),
-            0xFC => BigUint::from_bytes_le(&encoded.bytes[encoded.bytes.len() - 7..encoded.bytes.len() - 1]),
-            0xFB => BigUint::from_bytes_le(&encoded.bytes[encoded.bytes.len() - 9..encoded.bytes.len() - 1]),
+            0xFF => BigUint::from_bytes_le(&&encoded.0[&encoded.0.len() - 3..&encoded.0.len() - 1]),
+            0xFE => BigUint::from_bytes_le(&encoded.0[encoded.0.len() - 4..encoded.0.len() - 1]),
+            0xFD => BigUint::from_bytes_le(&encoded.0[encoded.0.len() - 5..encoded.0.len() - 1]),
+            0xFC => BigUint::from_bytes_le(&encoded.0[encoded.0.len() - 7..encoded.0.len() - 1]),
+            0xFB => BigUint::from_bytes_le(&encoded.0[encoded.0.len() - 9..encoded.0.len() - 1]),
             0xFA => {
-                let num_bytes_length = encoded.bytes[encoded.bytes.len() - 2];
+                let num_bytes_length = encoded.0[encoded.0.len() - 2];
                 let num_bytes_length = usize::from(num_bytes_length);
-                BigUint::from_bytes_le(&encoded.bytes[encoded.bytes.len() - num_bytes_length - 2..encoded.bytes.len() - 2])
+                BigUint::from_bytes_le(&encoded.0[encoded.0.len() - num_bytes_length - 2..encoded.0.len() - 2])
             }
-            _ => BigUint::from_bytes_le(&encoded.bytes[encoded.bytes.len() - 1..encoded.bytes.len()]),
+            _ => BigUint::from_bytes_le(&encoded.0[encoded.0.len() - 1..encoded.0.len()]),
         }
     }
 }
@@ -463,23 +225,19 @@ impl From<usize> for EncodedBigUInt {
         let sig_bytes_num = significant_le_bytes_num(&b);
 
         match sig_bytes_num {
-            0 => EncodedBigUInt { bytes: Bytes::from(vec![0]) },
+            0 => EncodedBigUInt(vec![0]),
             1 => {
                 if SPECIAL_BYTES.contains(&b[0]) {
-                    EncodedBigUInt { bytes: Bytes::from(vec![b[0], 0x00, 0xFF]) }
+                    EncodedBigUInt(vec![b[0], 0x00, 0xFF])
                 } else {
-                    EncodedBigUInt { bytes: Bytes::from(vec![b[0]]) }
+                    EncodedBigUInt(vec![b[0]])
                 }
             }
-            2 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], 0xFF]) },
-            3 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], b[2], 0xFE]) },
-            4 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], 0xFD]) },
-            5 | 6 => EncodedBigUInt {
-                bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], b[4], b[5], 0xFC]),
-            },
-            7 | 8 => EncodedBigUInt {
-                bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 0xFB]),
-            },
+            2 => EncodedBigUInt(vec![b[0], b[1], 0xFF]),
+            3 => EncodedBigUInt(vec![b[0], b[1], b[2], 0xFE]),
+            4 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], 0xFD]),
+            5 | 6 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], b[4], b[5], 0xFC]),
+            7 | 8 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 0xFB]),
             _ => panic!("significant bytes can't be more than eight: is {} for {}", sig_bytes_num, num),
         }
     }
@@ -491,23 +249,19 @@ impl From<u64> for EncodedBigUInt {
         let sig_bytes_num = significant_le_bytes_num(&b);
 
         match sig_bytes_num {
-            0 => EncodedBigUInt { bytes: Bytes::from(vec![0]) },
+            0 => EncodedBigUInt(vec![0]),
             1 => {
                 if SPECIAL_BYTES.contains(&b[0]) {
-                    EncodedBigUInt { bytes: Bytes::from(vec![b[0], 0x00, 0xFF]) }
+                    EncodedBigUInt(vec![b[0], 0x00, 0xFF])
                 } else {
-                    EncodedBigUInt { bytes: Bytes::from(vec![b[0]]) }
+                    EncodedBigUInt(vec![b[0]])
                 }
             }
-            2 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], 0xFF]) },
-            3 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], b[2], 0xFE]) },
-            4 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], 0xFD]) },
-            5 | 6 => EncodedBigUInt {
-                bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], b[4], b[5], 0xFC]),
-            },
-            7 | 8 => EncodedBigUInt {
-                bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 0xFB]),
-            },
+            2 => EncodedBigUInt(vec![b[0], b[1], 0xFF]),
+            3 => EncodedBigUInt(vec![b[0], b[1], b[2], 0xFE]),
+            4 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], 0xFD]),
+            5 | 6 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], b[4], b[5], 0xFC]),
+            7 | 8 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 0xFB]),
             _ => panic!("significant bytes can't be more than eight: is {} for {}", sig_bytes_num, num),
         }
     }
@@ -519,28 +273,25 @@ impl From<u128> for EncodedBigUInt {
         let sig_bytes_num = significant_le_bytes_num(&b);
 
         match sig_bytes_num {
-            0 => EncodedBigUInt { bytes: Bytes::from(vec![0]) },
+            0 => EncodedBigUInt(vec![0]),
             1 => {
                 if SPECIAL_BYTES.contains(&b[0]) {
-                    EncodedBigUInt { bytes: Bytes::from(vec![b[0], 0x00, 0xFF]) }
+                    EncodedBigUInt(vec![b[0], 0x00, 0xFF])
                 } else {
-                    EncodedBigUInt { bytes: Bytes::from(vec![b[0]]) }
+                    EncodedBigUInt(vec![b[0]])
                 }
             }
-            2 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], 0xFF]) },
-            3 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], b[2], 0xFE]) },
-            4 => EncodedBigUInt { bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], 0xFD]) },
-            5 | 6 => EncodedBigUInt {
-                bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], b[4], b[5], 0xFC]),
-            },
-            7 | 8 => EncodedBigUInt {
-                bytes: Bytes::from(vec![b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 0xFB]),
-            },
+            2 => EncodedBigUInt(vec![b[0], b[1], 0xFF]),
+            3 => EncodedBigUInt(vec![b[0], b[1], b[2], 0xFE]),
+            4 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], 0xFD]),
+            5 | 6 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], b[4], b[5], 0xFC]),
+
+            7 | 8 => EncodedBigUInt(vec![b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], 0xFB]),
             _ => {
                 let mut v = Vec::from(&b[0..sig_bytes_num]);
                 v.push(sig_bytes_num.try_into().unwrap());
                 v.push(0xFA);
-                EncodedBigUInt { bytes: Bytes::from(v) }
+                EncodedBigUInt(v)
             }
         }
     }
@@ -551,13 +302,13 @@ impl TryFrom<EncodedBigUInt> for usize {
     type Error = EncodedNumError;
 
     fn try_from(num: EncodedBigUInt) -> Result<Self, Self::Error> {
-        if num.bytes.len() == 1 {
-            Ok(usize::from(num.bytes[0]))
-        } else if num.bytes.len() >= 3 && num.bytes.len() <= 4 {
+        if num.0.len() == 1 {
+            Ok(usize::from(num.0[0]))
+        } else if num.0.len() >= 3 && num.0.len() <= 4 {
             let mut buf = [0u8; 4];
 
-            for ix in 0..num.bytes.len() - 1 {
-                buf[ix] = num.bytes[ix];
+            for ix in 0..num.0.len() - 1 {
+                buf[ix] = num.0[ix];
             }
 
             Ok(usize::from_le_bytes(buf))
@@ -572,13 +323,13 @@ impl TryFrom<EncodedBigUInt> for usize {
     type Error = EncodedNumError;
 
     fn try_from(num: EncodedBigUInt) -> Result<Self, Self::Error> {
-        if num.bytes.len() == 1 {
-            Ok(usize::from(num.bytes[0]))
-        } else if num.bytes.len() >= 3 && num.bytes.len() <= 9 {
+        if num.0.len() == 1 {
+            Ok(usize::from(num.0[0]))
+        } else if num.0.len() >= 3 && num.0.len() <= 9 {
             let mut buf = [0u8; 8];
 
-            for ix in 0..num.bytes.len() - 1 {
-                buf[ix] = num.bytes[ix];
+            for ix in 0..num.0.len() - 1 {
+                buf[ix] = num.0[ix];
             }
 
             Ok(usize::from_le_bytes(buf))
@@ -592,13 +343,13 @@ impl TryFrom<EncodedBigUInt> for u64 {
     type Error = EncodedNumError;
 
     fn try_from(num: EncodedBigUInt) -> Result<Self, Self::Error> {
-        if num.bytes.len() == 1 {
-            Ok(u64::from(num.bytes[0]))
-        } else if num.bytes.len() >= 3 && num.bytes.len() <= 9 {
+        if num.0.len() == 1 {
+            Ok(u64::from(num.0[0]))
+        } else if num.0.len() >= 3 && num.0.len() <= 9 {
             let mut buf = [0u8; 8];
 
-            for ix in 0..num.bytes.len() - 1 {
-                buf[ix] = num.bytes[ix];
+            for ix in 0..num.0.len() - 1 {
+                buf[ix] = num.0[ix];
             }
 
             Ok(u64::from_le_bytes(buf))
@@ -612,28 +363,28 @@ impl TryFrom<EncodedBigUInt> for u128 {
     type Error = EncodedNumError;
 
     fn try_from(num: EncodedBigUInt) -> Result<Self, Self::Error> {
-        if num.bytes.len() == 1 {
-            Ok(u128::from(num.bytes[0]))
+        if num.0.len() == 1 {
+            Ok(u128::from(num.0[0]))
         } else {
-            match num.bytes[num.bytes.len() - 1] {
+            match num.0[num.0.len() - 1] {
                 0xFF | 0xFE | 0xFD | 0xFC | 0xFB => {
                     let mut buf = [0u8; 16];
 
-                    for ix in 0..num.bytes.len() - 1 {
-                        buf[ix] = num.bytes[ix];
+                    for ix in 0..num.0.len() - 1 {
+                        buf[ix] = num.0[ix];
                     }
 
                     Ok(u128::from_le_bytes(buf))
                 }
                 0xFA => {
-                    if num.bytes.len() - 2 > 16 {
+                    if num.0.len() - 2 > 16 {
                         return Err(EncodedNumError::NoNumberExistsError);
                     }
 
                     let mut buf = [0u8; 16];
 
-                    for ix in 0..num.bytes.len() - 2 {
-                        buf[ix] = num.bytes[ix];
+                    for ix in 0..num.0.len() - 2 {
+                        buf[ix] = num.0[ix];
                     }
 
                     Ok(u128::from_le_bytes(buf))
@@ -655,25 +406,25 @@ impl TryFrom<BigUint> for EncodedBigUInt {
 
 impl PartialOrd for EncodedBigUInt {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        match self.bytes.len().cmp(&other.bytes.len()) {
+        match self.0.len().cmp(&other.0.len()) {
             std::cmp::Ordering::Less => Some(std::cmp::Ordering::Less),
             std::cmp::Ordering::Greater => Some(std::cmp::Ordering::Greater),
             std::cmp::Ordering::Equal => {
-                if self.bytes.len() == 1 && self.bytes[0] < 0xFA && other.bytes[0] < 0xFA {
-                    Some(self.bytes[0].cmp(&other.bytes[0]))
-                } else if self.bytes.len() == 1 && (self.bytes[0] >= 0xFA || other.bytes[0] >= 0xFA) {
-                    eprintln!("self.0 {:?} other.0 {:?}", self.bytes, other.bytes);
-                    eprintln!("self.0.len() {:?} other.0.len() {:?}", self.bytes.len(), other.bytes.len());
+                if self.0.len() == 1 && self.0[0] < 0xFA && other.0[0] < 0xFA {
+                    Some(self.0[0].cmp(&other.0[0]))
+                } else if self.0.len() == 1 && (self.0[0] >= 0xFA || other.0[0] >= 0xFA) {
+                    eprintln!("self.0 {:?} other.0 {:?}", self.0, other.0);
+                    eprintln!("self.0.len() {:?} other.0.len() {:?}", self.0.len(), other.0.len());
                     panic!("what the fuck");
-                } else if self.bytes[self.bytes.len() - 1] != other.bytes[other.bytes.len() - 1] {
+                } else if self.0[self.0.len() - 1] != other.0[other.0.len() - 1] {
                     panic!("what the fuck");
                 } else {
-                    let last_index = match self.bytes[self.bytes.len() - 1] == 0xFA {
-                        true => self.bytes.len() - 2,
-                        false => self.bytes.len() - 1,
+                    let last_index = match self.0[self.0.len() - 1] == 0xFA {
+                        true => self.0.len() - 2,
+                        false => self.0.len() - 1,
                     };
                     for ix in (0..last_index).rev() {
-                        match self.bytes[ix].cmp(&other.bytes[ix]) {
+                        match self.0[ix].cmp(&other.0[ix]) {
                             std::cmp::Ordering::Less => return Some(std::cmp::Ordering::Less),
                             std::cmp::Ordering::Greater => return Some(std::cmp::Ordering::Greater),
                             std::cmp::Ordering::Equal => {}
@@ -710,7 +461,7 @@ mod tests {
 
     #[test]
     fn test_try_read_from_buf_end_empty_buf_read_returns_error() {
-        let buf: Bytes = Bytes::from(vec![]);
+        let buf: Vec<u8> = vec![];
         let result = EncodedBigUInt::try_read_from_buf_end(&buf);
         assert_eq!(result.is_ok(), false);
     }
@@ -719,7 +470,7 @@ mod tests {
     fn test_try_read_from_buf_end_single_byte_buf_read_works() {
         fn test_byte(num: u64) {
             let byte: u8 = num.try_into().unwrap();
-            let buf: Bytes = Bytes::from(vec![byte]);
+            let buf: Vec<u8> = vec![byte];
             let result = EncodedBigUInt::try_read_from_buf_end(&buf);
             assert_eq!(result.is_ok(), true);
             let (encoded, read_bytes_num) = result.unwrap();
@@ -735,14 +486,14 @@ mod tests {
     #[test]
     fn test_try_read_from_buf_end_single_special_byte_fails() {
         for special_byte in SPECIAL_BYTES {
-            let result = EncodedBigUInt::try_read_from_buf_end(&Bytes::from(vec![*special_byte]));
+            let result = EncodedBigUInt::try_read_from_buf_end(&vec![*special_byte]);
             assert_eq!(result.is_ok(), false);
         }
     }
 
     #[test]
     fn test_try_read_from_buf_end_works() {
-        fn test_buf(buf: Bytes, should_read_bytes: usize, should_work: bool) {
+        fn test_buf(buf: &[u8], should_read_bytes: usize, should_work: bool) {
             let result = EncodedBigUInt::try_read_from_buf_end(&buf);
             assert_eq!(result.is_ok(), should_work);
             if result.is_ok() {
@@ -753,60 +504,60 @@ mod tests {
         }
 
         // Test reading two byte number (three byte encoding)
-        test_buf(Bytes::from(vec![0x01, 0x01, 0xFF]), 3, true);
-        test_buf(Bytes::from(vec![0xFA, 0x00, 0xFF]), 3, true);
-        test_buf(Bytes::from(vec![0xFA, 0xFA, 0x00, 0xFF]), 3, true);
-        test_buf(Bytes::from(vec![0xF9, 0x00, 0xFF]), 0, false);
-        test_buf(Bytes::from(vec![0x01, 0x00, 0xFF]), 0, false);
+        test_buf(&vec![0x01, 0x01, 0xFF], 3, true);
+        test_buf(&vec![0xFA, 0x00, 0xFF], 3, true);
+        test_buf(&vec![0xFA, 0xFA, 0x00, 0xFF], 3, true);
+        test_buf(&vec![0xF9, 0x00, 0xFF], 0, false);
+        test_buf(&vec![0x01, 0x00, 0xFF], 0, false);
 
         // Test reading three byte number (four byte encoding)
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0xFE]), 4, true);
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x00, 0xFE]), 0, false);
-        test_buf(Bytes::from(vec![0xFF, 0xFF, 0xFF, 0xFE]), 4, true);
-        test_buf(Bytes::from(vec![0xFF, 0xFF, 0xFF, 0xFF, 0xFE]), 4, true);
+        test_buf(&vec![0x01, 0x01, 0x01, 0xFE], 4, true);
+        test_buf(&vec![0x01, 0x01, 0x00, 0xFE], 0, false);
+        test_buf(&vec![0xFF, 0xFF, 0xFF, 0xFE], 4, true);
+        test_buf(&vec![0xFF, 0xFF, 0xFF, 0xFF, 0xFE], 4, true);
 
         // Test reading four byte number (five byte encoding)
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x01, 0xFD]), 5, true);
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x00, 0xFD]), 0, false);
-        test_buf(Bytes::from(vec![0xFF, 0xFF, 0xFF, 0xFF, 0xFD]), 5, true);
-        test_buf(Bytes::from(vec![0xFF, 0x32, 0xFF, 0xFF, 0xFF, 0xFD]), 5, true);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x01, 0xFD], 5, true);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x00, 0xFD], 0, false);
+        test_buf(&vec![0xFF, 0xFF, 0xFF, 0xFF, 0xFD], 5, true);
+        test_buf(&vec![0xFF, 0x32, 0xFF, 0xFF, 0xFF, 0xFD], 5, true);
 
         // Test reading six byte number (seven byte encoding)
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0xFC]), 7, true);
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0xFC]), 7, true);
-        test_buf(Bytes::from(vec![0xFF, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0xFC]), 7, true);
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x00, 0xFC]), 0, false);
-        test_buf(Bytes::from(vec![0xFF, 0xFF, 0x12, 0x33, 0xDE, 0xFF, 0xFF, 0x00, 0xFC]), 7, true);
-        test_buf(Bytes::from(vec![0xFF, 0x34, 0x32, 0xFF, 0x12, 0xFF, 0xFF, 0xFC]), 7, true);
-        test_buf(Bytes::from(vec![0xFF, 0x34, 0x32, 0xFF, 0x12, 0xFF, 0xFF, 0x00, 0x00, 0xFC]), 0, false);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0xFC], 7, true);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0xFC], 7, true);
+        test_buf(&vec![0xFF, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0xFC], 7, true);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x00, 0xFC], 0, false);
+        test_buf(&vec![0xFF, 0xFF, 0x12, 0x33, 0xDE, 0xFF, 0xFF, 0x00, 0xFC], 7, true);
+        test_buf(&vec![0xFF, 0x34, 0x32, 0xFF, 0x12, 0xFF, 0xFF, 0xFC], 7, true);
+        test_buf(&vec![0xFF, 0x34, 0x32, 0xFF, 0x12, 0xFF, 0xFF, 0x00, 0x00, 0xFC], 0, false);
 
         // Test reading eight byte number (nine byte encoding)
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0xFB]), 9, true);
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0xFB]), 9, true);
-        test_buf(Bytes::from(vec![0xFF, 0x32, 0x55, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0xFB]), 9, true);
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x00, 0xFB]), 0, false);
-        test_buf(Bytes::from(vec![0xFF, 0xFF, 0x12, 0x33, 0xDE, 0xFF, 0xFF, 0x00, 0xFB]), 9, true);
-        test_buf(Bytes::from(vec![0xFF, 0x34, 0x32, 0xFF, 0x12, 0xFF, 0xFF, 0x12, 0x33, 0x22, 0xFB]), 9, true);
-        test_buf(Bytes::from(vec![0xFF, 0x12, 0x54, 0x34, 0x32, 0xFF, 0x12, 0xFF, 0xFF, 0x00, 0x00, 0xFB]), 0, false);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0xFB], 9, true);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0xFB], 9, true);
+        test_buf(&vec![0xFF, 0x32, 0x55, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0xFB], 9, true);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x00, 0xFB], 0, false);
+        test_buf(&vec![0xFF, 0xFF, 0x12, 0x33, 0xDE, 0xFF, 0xFF, 0x00, 0xFB], 9, true);
+        test_buf(&vec![0xFF, 0x34, 0x32, 0xFF, 0x12, 0xFF, 0xFF, 0x12, 0x33, 0x22, 0xFB], 9, true);
+        test_buf(&vec![0xFF, 0x12, 0x54, 0x34, 0x32, 0xFF, 0x12, 0xFF, 0xFF, 0x00, 0x00, 0xFB], 0, false);
 
         // Test reading x byte number (x + 2 byte encoding, x must be > 8)
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x09, 0xFA]), 11, true);
-        test_buf(Bytes::from(vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x01, 0x09, 0xFA]), 11, true);
-        test_buf(Bytes::from(vec![0xFF, 0x32, 0x55, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x12, 0x12, 0xFF, 0xFE, 0x0A, 0xFA]), 12, true);
-        test_buf(Bytes::from(vec![0xFF, 0x32, 0x55, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x12, 0x12, 0xFF, 0x00, 0x0A, 0xFA]), 0, false);
-        test_buf(Bytes::from(vec![0x12, 0xFF, 0x0A, 0xFA]), 0, false);
-        test_buf(Bytes::from(vec![0x12, 0xFF, 0xFF, 0x00, 0x01, 0x02, 0x03, 0x04, 0x08, 0xFA]), 0, false);
-        test_buf(Bytes::from(vec![0x12, 0xFF, 0xFF, 0x00, 0x01, 0x02, 0x03, 0x00, 0x08, 0xFA]), 0, false);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x09, 0xFA], 11, true);
+        test_buf(&vec![0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x01, 0x09, 0xFA], 11, true);
+        test_buf(&vec![0xFF, 0x32, 0x55, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x12, 0x12, 0xFF, 0xFE, 0x0A, 0xFA], 12, true);
+        test_buf(&vec![0xFF, 0x32, 0x55, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x12, 0x12, 0xFF, 0x00, 0x0A, 0xFA], 0, false);
+        test_buf(&vec![0x12, 0xFF, 0x0A, 0xFA], 0, false);
+        test_buf(&vec![0x12, 0xFF, 0xFF, 0x00, 0x01, 0x02, 0x03, 0x04, 0x08, 0xFA], 0, false);
+        test_buf(&vec![0x12, 0xFF, 0xFF, 0x00, 0x01, 0x02, 0x03, 0x00, 0x08, 0xFA], 0, false);
     }
 
     #[test]
     fn test_u64_min_max_works() {
         let encoded_1 = EncodedBigUInt::from(u64::MAX);
-        let (encoded_2, _) = EncodedBigUInt::try_read_from_buf_end(&Bytes::from(vec![0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFB])).unwrap();
+        let (encoded_2, _) = EncodedBigUInt::try_read_from_buf_end(&vec![0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFB]).unwrap();
         assert_eq!(encoded_1, encoded_2);
 
         let encoded_1 = EncodedBigUInt::from(u64::MIN);
-        let (encoded_2, _) = EncodedBigUInt::try_read_from_buf_end(&Bytes::from(vec![0x00])).unwrap();
+        let (encoded_2, _) = EncodedBigUInt::try_read_from_buf_end(&vec![0x00]).unwrap();
         assert_eq!(encoded_1, encoded_2);
     }
 
@@ -899,17 +650,17 @@ mod tests {
     #[test]
     fn test_faulty_buf_fails() {
         // single byte
-        let faulty = Bytes::from(vec![0xFF]);
+        let faulty = vec![0xFF];
         let decoded = EncodedBigUInt::try_read_from_buf_end(&faulty);
         assert_eq!(decoded.is_ok(), false);
 
         // two byte exaple fail
-        let faulty = Bytes::from(vec![0x00, 0xFF]);
+        let faulty = &vec![0x00, 0xFF];
         let decoded = EncodedBigUInt::try_read_from_buf_end(&faulty);
         assert_eq!(decoded.is_ok(), false);
 
         // longer example
-        let faulty = Bytes::from(vec![0x00, 0x01, 0x02, 0xFB]);
+        let faulty = &vec![0x00, 0x01, 0x02, 0xFB];
         let decoded = EncodedBigUInt::try_read_from_buf_end(&faulty);
         assert_eq!(decoded.is_ok(), false);
     }
@@ -921,7 +672,7 @@ mod tests {
         let result = EncodedBigUInt::try_from_le_bytes(bytes);
         assert_eq!(result.is_ok(), true);
         let result = result.unwrap();
-        assert_eq!(result.0, Bytes::from(vec!(0x04, 0x02, 0xFF)));
+        assert_eq!(result.0, &vec!(0x04, 0x02, 0xFF)));
 
         let result_bytes = result.into_le_bytes();
         assert_eq!(bytes, result_bytes);
