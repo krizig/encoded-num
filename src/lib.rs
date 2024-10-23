@@ -1,3 +1,4 @@
+use bitcode::{Decode, Encode};
 use num_bigint::BigUint;
 use thiserror::Error;
 
@@ -11,7 +12,7 @@ pub enum EncodedNumError {
 
 const SPECIAL_BYTES: &[u8] = &[0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA];
 
-#[derive(Debug, PartialEq, Eq, Clone, rkyv::Archive, rkyv::Deserialize, rkyv::Serialize)]
+#[derive(Debug, PartialEq, Eq, Clone, rkyv::Archive, rkyv::Deserialize, rkyv::Serialize, Encode, Decode)]
 #[rkyv(compare(PartialEq))]
 pub struct EncodedBigUInt(Vec<u8>);
 
