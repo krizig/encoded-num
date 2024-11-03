@@ -1,4 +1,7 @@
+use std::ops::Add;
+
 use bitcode::{Decode, Encode};
+use num::Zero;
 use num_bigint::BigUint;
 use thiserror::Error;
 
@@ -38,6 +41,28 @@ impl std::ops::Mul<EncodedBigUInt> for EncodedBigUInt {
 
 impl std::ops::AddAssign for EncodedBigUInt {
     fn add_assign(&mut self, rhs: Self) {
+        todo!()
+    }
+}
+
+impl Zero for EncodedBigUInt {
+    fn zero() -> Self {
+        Self::from(0usize)
+    }
+
+    fn is_zero(&self) -> bool {
+        self.eq(&Self::zero())
+    }
+
+    fn set_zero(&mut self) {
+        *self = Self::zero();
+    }
+}
+
+impl Add for EncodedBigUInt {
+    type Output = EncodedBigUInt;
+
+    fn add(self, rhs: Self) -> Self::Output {
         todo!()
     }
 }
