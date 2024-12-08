@@ -3,6 +3,7 @@ use std::ops::Add;
 use bitcode::{Decode, Encode};
 use num::Zero;
 use num_bigint::BigUint;
+use std::hash::Hash;
 use thiserror::Error;
 
 // pub mod rkyv_ext;
@@ -18,6 +19,12 @@ const SPECIAL_BYTES: &[u8] = &[0xFF, 0xFE, 0xFD, 0xFC, 0xFB, 0xFA];
 #[derive(Debug, PartialEq, Eq, Clone, rkyv::Archive, rkyv::Deserialize, rkyv::Serialize, Encode, Decode)]
 #[rkyv(compare(PartialEq))]
 pub struct EncodedBigUInt(Vec<u8>);
+
+impl Hash for EncodedBigUInt {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
 
 impl num::One for EncodedBigUInt {
     fn one() -> Self {
