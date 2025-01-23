@@ -70,7 +70,10 @@ impl Add for EncodedBigUInt {
     type Output = EncodedBigUInt;
 
     fn add(self, rhs: Self) -> Self::Output {
-        todo!()
+        let lhs = BigUint::from(self);
+        let rhs = BigUint::from(rhs);
+        let sum = lhs + rhs;
+        sum.try_into().unwrap()
     }
 }
 
