@@ -42,13 +42,19 @@ impl std::ops::Mul<EncodedBigUInt> for EncodedBigUInt {
     type Output = EncodedBigUInt;
 
     fn mul(self, rhs: EncodedBigUInt) -> Self::Output {
-        todo!()
+        let lhs = BigUint::from(self);
+        let rhs = BigUint::from(rhs);
+        let result = lhs * rhs;
+        result.try_into().unwrap()
     }
 }
 
 impl std::ops::AddAssign for EncodedBigUInt {
     fn add_assign(&mut self, rhs: Self) {
-        todo!()
+        let lhs = BigUint::from(self.clone());
+        let rhs = BigUint::from(rhs);
+        let sum = lhs + rhs;
+        *self = sum.try_into().unwrap()
     }
 }
 
