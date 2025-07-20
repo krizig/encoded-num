@@ -1,4 +1,4 @@
-use std::ops::Add;
+use std::ops::{Add, Sub};
 
 use bitcode::{Decode, Encode};
 use num::Zero;
@@ -58,6 +58,15 @@ impl std::ops::AddAssign for EncodedBigUInt {
     }
 }
 
+impl std::ops::SubAssign for EncodedBigUInt {
+    fn sub_assign(&mut self, rhs: Self) {
+        let lhs = BigUint::from(self.clone());
+        let rhs = BigUint::from(rhs);
+        let sum = lhs - rhs;
+        *self = sum.try_into().unwrap()
+    }
+}
+
 impl Zero for EncodedBigUInt {
     fn zero() -> Self {
         Self::from(0usize)
@@ -79,6 +88,17 @@ impl Add for EncodedBigUInt {
         let lhs = BigUint::from(self);
         let rhs = BigUint::from(rhs);
         let sum = lhs + rhs;
+        sum.try_into().unwrap()
+    }
+}
+
+impl Sub for EncodedBigUInt {
+    type Output = EncodedBigUInt;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        let lhs = BigUint::from(self);
+        let rhs = BigUint::from(rhs);
+        let sum = lhs - rhs;
         sum.try_into().unwrap()
     }
 }
